@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
+  <title>Anime Auction</title>
+  <script src="/socket.io/socket.io.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #ffffff;
+      --surface: #fafafa;
+      --border: #e5e5e5;
+      --text: #0a0a0a;
+      --muted: #737373;
+      --accent: #0a0a0a;
+      --accent-text: #ffffff;
+      --sold: #16a34a;
+      --skip: #a3a3a3;
+    }
+    html.dark {
+      --bg: #0a0a0a;
+      --surface: #121212;
+      --border: #262626;
+      --text: #fafafa;
+      --muted: #a3a3a3;
+      --accent: #fafafa;
+      --accent-text: #0a0a0a;
+      --sold: #22c55e;
+      --skip: #525252;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      min-height: 100vh;
+    }
+    .wrap { max-width: 780px; margin: 0 auto; padding: 0 16px 48px; }
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 16px 0; border-bottom: 1px solid var(--border); margin-bottom: 24px;
+    }
+    .brand { font-size: 15px; font-weight: 600; letter-spacing: -0.02em; }
+    .row { display: flex; gap: 8px; align-items: center; }
+    .stack { display: flex; flex-direction: column; gap: 12px; }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 10px; padding: 18px;
+    }
+    .btn {
+      font: inherit; font-size: 13px; font-weight: 500;
+      padding: 9px 14px; border-radius: 8px; cursor: pointer;
+      border: 1px solid var(--border); background: var(--bg); color: var(--text);
+      touch-action: manipulation; transition: opacity 0.12s;
+    }
+    .btn:hover:not(:disabled) { opacity: 0.78; }
+    .btn:disabled { opacity: 0.35; cursor: not-allowed; }
+    .btn-primary {
+      background: var(--accent); color: var(--accent-text); border-color: var(--accent);
+    }
+    .btn-sm { padding: 6px 10px; font-size: 12px; }
+    .btn-full { width: 100%; }
+    input, select {
+      font: inherit; font-size: 15px; padding: 10px 12px;
+      border: 1px solid var(--border); border-radius: 8px;
+      background: var(--bg); color: var(--text); width: 100%;
+    }
+    input:focus, select:focus { outline: none; border-color: var(--text); }
+    label { font-size: 12px; color: var(--muted); display: block; margin-bottom: 5px; }
+    h2 { font-size: 18px; font-weight: 600; letter-spacing: -0.02em; margin: 0 0 4px; }
+    p.sub { font-size: 13px; color: var(--muted); margin: 0; }
+    .mono { font-family: ui-monospace, SFMono-Regular, monospace; letter-spacing: 0.14em; }
+    .hidden { display: none !important; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 600px) { .grid-2 { grid-template-columns: 1fr; } }
+
+    .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .seg button { text-align: center; }
+    .seg button.active { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+
+    .players-bar {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 8px; margin-bottom: 16px;
+    }
+    .p-chip {
+      border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px;
+      background: var(--surface); font-size: 12px;
+    }
+    .p-chip.active { border-color: var(--text); }
+    .p-top { display: flex; justify-content: space-between; font-weight: 600; margin-bottom: 3px; }
+    .p-meta { color: var(--muted); display: flex; justify-content: space-between; font-size: 11px; }
+
+    .board {
+      display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px;
+    }
+    @media (min-width: 560px) { .board { grid-template-columns: repeat(10, 1fr); } }
+    .tile {
+      aspect-ratio: 1 / 1; border-radius: 7px; border: 1px solid var(--border);
+      background: var(--bg); color: var(--text); font: inherit;
+      font-size: 13px; font-weight: 600; cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      touch-action: manipulation;
+    }
+    .tile:disabled { opacity: 0.45; cursor: not-allowed; }
+    .tile.active { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+    .tile.sold { color: var(--sold); border-color: var(--sold); opacity: 0.72; font-size: 11px; }
+    .tile.skipped { color: var(--skip); border-style: dashed; opacity: 0.55; font-size: 11px; }
+
+    .overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.45);
+      display: flex; align-items: flex-end; justify-content: center;
+      padding: 12px; z-index: 40;
+    }
+    @media (min-width: 600px) { .overlay { align-items: center; } }
+    .sheet {
+      background: var(--bg); border: 1px solid var(--border);
+      border-radius: 14px; width: 100%; max-width: 460px;
+      padding: 18px; max-height: 88dvh; overflow-y: auto;
+    }
+    .char-row { display: flex; gap: 14px; align-items: center; margin: 14px 0; }
+    .char-img {
+      width: 78px; height: 104px; border-radius: 8px; object-fit: cover;
+      border: 1px solid var(--border); background: var(--surface); flex-shrink: 0;
+    }
+    .stats-row {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+      border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
+      padding: 10px 0; margin-bottom: 12px; font-size: 12px;
+    }
+    .stats-row strong { display: block; font-size: 20px; font-weight: 600; margin-top: 2px; }
+    .actions { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+
+    .search-wrap { position: relative; }
+    .dropdown {
+      position: absolute; left: 0; right: 0; top: 100%; margin-top: 4px;
+      background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+      max-height: 220px; overflow-y: auto; z-index: 20;
+    }
+    .dropdown button {
+      display: flex; align-items: center; gap: 10px; width: 100%;
+      padding: 8px 10px; border: 0; border-bottom: 1px solid var(--border);
+      background: transparent; color: var(--text); font: inherit; font-size: 13px;
+      text-align: left; cursor: pointer;
+    }
+    .dropdown button:last-child { border-bottom: 0; }
+    .dropdown button:hover { background: var(--surface); }
+
+    .seat {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px;
+      font-size: 13px; background: var(--bg);
+    }
+    .table-row {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 14px;
+    }
+    .err { font-size: 12px; color: #dc2626; min-height: 16px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">Anime Auction</div>
+      <div class="row">
+        <span id="hdrCode" class="mono btn btn-sm hidden" style="cursor:pointer" title="Copy room code">------</span>
+        <button id="themeBtn" class="btn btn-sm">Dark</button>
+        <button id="leaveBtn" class="btn btn-sm hidden">Exit</button>
+      </div>
+    </header>
+
+    <!-- HOME -->
+    <section id="viewHome" class="stack">
+      <div class="card stack">
+        <div>
+          <h2>Play</h2>
+          <p class="sub">$40 budget · 3 skips if unclaimed · Score Battle</p>
+        </div>
+        <div>
+          <label for="playerName">Name</label>
+          <input id="playerName" type="text" maxlength="16" placeholder="Your name" value="Player" />
+        </div>
+        <div>
+          <label>Players</label>
+          <div class="seg" id="sizeSeg">
+            <button data-size="2" class="btn active">2P · 30</button>
+            <button data-size="3" class="btn">3P · 45</button>
+            <button data-size="4" class="btn">4P · 60</button>
+          </div>
+        </div>
+        <div class="grid-2">
+          <button id="createBtn" class="btn btn-primary btn-full">Create Room</button>
+          <button id="randomBtn" class="btn btn-full">Random Match</button>
+        </div>
+        <div id="homeErr" class="err"></div>
+      </div>
+
+      <div class="card stack">
+        <h2>Join Room</h2>
+        <div class="row">
+          <input id="joinCode" class="mono" type="text" maxlength="8" placeholder="CODE" style="text-transform:uppercase" />
+          <button id="joinBtn" class="btn btn-primary" style="flex-shrink:0">Join</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- LOBBY -->
+    <section id="viewLobby" class="hidden stack">
+      <div class="card row" style="justify-content:space-between; flex-wrap:wrap">
+        <div>
+          <p class="sub">Room Code</p>
+          <div id="lobbyCode" class="mono" style="font-size:24px; font-weight:700">------</div>
+        </div>
+        <div class="row">
+          <button id="copyCodeBtn" class="btn btn-sm">Copy Code</button>
+          <button id="copyLinkBtn" class="btn btn-sm">Copy Link</button>
+        </div>
+      </div>
+
+      <div id="hostPanel" class="card stack">
+        <div>
+          <label for="animeInput">Search Anime</label>
+          <div class="search-wrap">
+            <input id="animeInput" type="text" placeholder="Type any anime..." autocomplete="off" />
+            <div id="animeDropdown" class="dropdown hidden"></div>
+          </div>
+        </div>
+        <p class="sub">Selected: <strong id="selectedAnime">Bleach</strong></p>
+        <label class="row" style="cursor:pointer; color:var(--text)">
+          <input id="powerToggle" type="checkbox" checked style="width:auto" />
+          Show power during auction
+        </label>
+      </div>
+
+      <div class="card stack">
+        <div class="row" style="justify-content:space-between">
+          <h2>Players</h2>
+          <p class="sub" id="lobbyStatus">0 / 2</p>
+        </div>
+        <div id="seatList" class="stack" style="gap:6px"></div>
+        <div class="grid-2" id="hostActions">
+          <button id="fillBotsBtn" class="btn">Fill with Bots</button>
+          <button id="startBtn" class="btn btn-primary" disabled>Start</button>
+        </div>
+        <p id="guestWait" class="sub hidden">Waiting for host to start…</p>
+      </div>
+    </section>
+
+    <!-- GAME -->
+    <section id="viewGame" class="hidden">
+      <div class="row" style="justify-content:space-between; margin-bottom:12px; flex-wrap:wrap">
+        <div>
+          <div id="turnLine" style="font-size:14px; font-weight:600">Player 1 to pick</div>
+          <p class="sub"><span id="gameAnime">Bleach</span> · <span id="leftCount">30</span> left</p>
+        </div>
+        <button id="finishBtn" class="btn btn-sm hidden">End</button>
+      </div>
+      <div id="playersBar" class="players-bar"></div>
+      <div id="board" class="board"></div>
+    </section>
+
+    <!-- RESULTS -->
+    <section id="viewResults" class="hidden stack">
+      <div class="card stack">
+        <p class="sub">Score Battle</p>
+        <h2 id="winnerText" style="font-size:24px">Winner</h2>
+        <div id="resultsTable"></div>
+        <button id="againBtn" class="btn btn-primary btn-full hidden">Play Again</button>
+      </div>
+      <div id="squadBreakdowns" class="stack"></div>
+    </section>
+  </div>
+
+  <!-- REVEAL / BIDDING SHEET -->
+  <div id="modal" class="overlay hidden">
+    <div class="sheet">
+      <div class="row" style="justify-content:space-between">
+        <span class="sub" id="mTile">#01</span>
+        <span class="sub" id="mPhase">Picker choice</span>
+      </div>
+      <div class="char-row">
+        <img id="mImg" class="char-img" alt="" src="" />
+        <div style="min-width:0">
+          <h2 id="mName" style="word-break:break-word">Character</h2>
+          <p class="sub" id="mPicker">Picked by P1</p>
+        </div>
+      </div>
+      <div class="stats-row">
+        <div>Power<strong id="mPower">—</strong></div>
+        <div>Bid<strong id="mBid">$0</strong></div>
+      </div>
+      <p id="mStatus" class="sub" style="margin-bottom:12px"></p>
+      <div id="mActions" class="actions"></div>
+    </div>
+  </div>
+
+  <script>
+    const clientId = (() => {
+      try {
+        let id = localStorage.getItem('aa_cid');
+        if (!id) { id = 'c_' + Math.random().toString(36).slice(2, 10); localStorage.setItem('aa_cid', id); }
+        return id;
+      } catch { return 'c_' + Math.random().toString(36).slice(2, 10); }
+    })();
+
+    const socket = io();
+    let room = null;
+    let mySeat = null;
+    let selectedSize = 2;
+    let searchTimer = null;
+
+    const $ = (id) => document.getElementById(id);
+
+    // Theme
+    function applyTheme(dark) {
+      document.documentElement.classList.toggle('dark', dark);
+      $('themeBtn').textContent = dark ? 'Light' : 'Dark';
+      try { localStorage.setItem('aa_theme', dark ? 'dark' : 'light'); } catch {}
+    }
+    try { applyTheme(localStorage.getItem('aa_theme') === 'dark'); } catch {}
+    $('themeBtn').onclick = () => applyTheme(!document.documentElement.classList.contains('dark'));
+
+    // Size selector
+    document.querySelectorAll('#sizeSeg button').forEach(b => {
+      b.onclick = () => {
+        selectedSize = Number(b.dataset.size);
+        document.querySelectorAll('#sizeSeg button').forEach(x => x.classList.toggle('active', x === b));
+      };
+    });
+
+    // Socket events
+    socket.on('joined', ({ seat, room: r }) => { mySeat = seat; room = r; $('homeErr').textContent = ''; render(); });
+    socket.on('room_state', (r) => { room = r; render(); });
+    socket.on('err', (msg) => { $('homeErr').textContent = msg; });
+
+    // Home actions
+    $('createBtn').onclick = () => socket.emit('create_room', { name: $('playerName').value.trim() || 'Player 1', playerCount: selectedSize, clientId });
+    $('randomBtn').onclick = () => socket.emit('find_random_match', { name: $('playerName').value.trim() || 'Player', playerCount: selectedSize, clientId });
+    $('joinBtn').onclick = () => {
+      const code = $('joinCode').value.trim().toUpperCase();
+      if (!code) return $('homeErr').textContent = 'Enter a room code.';
+      socket.emit('join_room', { code, name: $('playerName').value.trim() || 'Player', clientId });
+    };
+    $('leaveBtn').onclick = () => { socket.emit('leave_room'); room = null; mySeat = null; render(); };
+
+    // Copy helpers
+    function copyText(txt) {
+      if (navigator.clipboard?.writeText) navigator.clipboard.writeText(txt).catch(() => {});
+      else { const i = document.createElement('input'); i.value = txt; document.body.appendChild(i); i.select(); document.execCommand('copy'); i.remove(); }
+    }
+    $('copyCodeBtn').onclick = () => room && copyText(room.code);
+    $('hdrCode').onclick = () => room && copyText(room.code);
+    $('copyLinkBtn').onclick = () => {
+      if (!room) return;
+      const base = location.href.split('?')[0];
+      copyText(`${base}?room=${room.code}`);
+    };
+
+    // Lobby actions
+    $('fillBotsBtn').onclick = () => socket.emit('fill_bots');
+    $('startBtn').onclick = () => socket.emit('start_auction');
+    $('powerToggle').onchange = (e) => socket.emit('toggle_power', { show: e.target.checked });
+    $('finishBtn').onclick = () => socket.emit('finish_early');
+    $('againBtn').onclick = () => socket.emit('play_again');
+
+    // Live anime search via server proxy
+    $('animeInput').addEventListener('input', () => {
+      clearTimeout(searchTimer);
+      const q = $('animeInput').value.trim();
+      if (q.length < 2) { $('animeDropdown').classList.add('hidden'); return; }
+      searchTimer = setTimeout(async () => {
+        try {
+          const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
+          const { results } = await res.json();
+          const dd = $('animeDropdown');
+          if (!results || !results.length) { dd.classList.add('hidden'); return; }
+          dd.innerHTML = results.map(m =>
+            `<button data-id="${m.id}" data-title="${esc(m.title)}"><span>${esc(m.title)}</span><span class="sub" style="margin-left:auto">${m.year || ''}</span></button>`
+          ).join('');
+          dd.classList.remove('hidden');
+          dd.querySelectorAll('button').forEach(btn => {
+            btn.onclick = () => {
+              $('animeInput').value = btn.dataset.title;
+              dd.classList.add('hidden');
+              socket.emit('set_anime', { search: btn.dataset.title, mediaId: Number(btn.dataset.id) });
+            };
+          });
+        } catch {}
+      }, 260);
+    });
+
+    function esc(s) { return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+    function powerSum(p) { return (p.squad || []).reduce((s, x) => s + (x.power || 0), 0); }
+
+    function render() {
+      const inRoom = Boolean(room);
+      $('viewHome').classList.toggle('hidden', inRoom);
+      $('viewLobby').classList.toggle('hidden', !inRoom || room.view !== 'lobby');
+      $('viewGame').classList.toggle('hidden', !inRoom || room.view !== 'game');
+      $('viewResults').classList.toggle('hidden', !inRoom || room.view !== 'results');
+      $('hdrCode').classList.toggle('hidden', !inRoom);
+      $('leaveBtn').classList.toggle('hidden', !inRoom);
+      if (!inRoom) { $('modal').classList.add('hidden'); return; }
+
+      $('hdrCode').textContent = room.code;
+      const isHost = mySeat === 0;
+
+      if (room.view === 'lobby') {
+        $('modal').classList.add('hidden');
+        $('lobbyCode').textContent = room.code;
+        $('selectedAnime').textContent = room.animeTitle;
+        $('powerToggle').checked = room.showPowerInAuction;
+        $('hostPanel').classList.toggle('hidden', !isHost);
+        $('hostActions').classList.toggle('hidden', !isHost);
+        $('guestWait').classList.toggle('hidden', isHost);
+        const ready = room.players.filter(p => !p.isEmpty && p.name).length;
+        $('lobbyStatus').textContent = `${ready} / ${room.playerCount}${room.isRandomMatch ? ' · Queueing' : ''}`;
+        $('startBtn').disabled = ready < room.playerCount;
+        $('seatList').innerHTML = room.players.map((p, i) => `
+          <div class="seat">
+            <span>P${i + 1} · ${p.isEmpty ? '<span class="sub">Waiting…</span>' : esc(p.name)}</span>
+            <span class="sub">${p.isEmpty ? '' : p.isBot ? 'Bot' : (i === mySeat ? 'You' : p.connected ? 'Ready' : 'Offline')}</span>
+          </div>
+        `).join('');
+      }
+
+      if (room.view === 'game') {
+        const cur = room.players[room.turnIdx];
+        $('gameAnime').textContent = room.animeTitle;
+        $('leftCount').textContent = room.board.filter(t => t.status === 'hidden').length;
+        $('finishBtn').classList.toggle('hidden', !isHost);
+        $('turnLine').textContent = room.phase === 'pick'
+          ? `${cur.name} to pick`
+          : room.phase === 'picker_decision'
+          ? `${cur.name} deciding`
+          : `${room.players[room.biddingTurnIdx]?.name || ''} to bid`;
+
+        $('playersBar').innerHTML = room.players.map((p, i) => `
+          <div class="p-chip ${i === room.turnIdx ? 'active' : ''}">
+            <div class="p-top"><span>${esc(p.name)}</span><span>$${p.budget}</span></div>
+            <div class="p-meta"><span>Skips: ${p.skipsLeft}</span><span>PWR: ${room.showPowerInAuction ? powerSum(p) : '—'}</span></div>
+          </div>
+        `).join('');
+
+        const canPick = room.phase === 'pick' && room.turnIdx === mySeat;
+        $('board').innerHTML = room.board.map(t => {
+          if (t.status === 'hidden') return `<button class="tile" data-num="${t.num}" ${canPick ? '' : 'disabled'}>${t.num}</button>`;
+          if (t.status === 'active') return `<div class="tile active">${t.num}</div>`;
+          if (t.status === 'sold') return `<div class="tile sold">${t.num}<span style="font-size:9px">P${t.ownerIdx + 1}</span></div>`;
+          return `<div class="tile skipped">—</div>`;
+        }).join('');
+        $('board').querySelectorAll('button[data-num]').forEach(b => {
+          b.onclick = () => socket.emit('pick_tile', { num: Number(b.dataset.num) });
+        });
+
+        renderModal();
+      }
+
+      if (room.view === 'results') {
+        $('modal').classList.add('hidden');
+        const ranked = room.players.map((p, i) => ({ ...p, seat: i, pwr: powerSum(p) })).sort((a, b) => b.pwr - a.pwr || b.budget - a.budget);
+        $('winnerText').textContent = `${ranked[0].name} wins · ${ranked[0].pwr} power`;
+        $('againBtn').classList.toggle('hidden', !isHost);
+        $('resultsTable').innerHTML = ranked.map((p, r) => `
+          <div class="table-row">
+            <span>${r + 1}. ${esc(p.name)} <span class="sub">(${p.squad.length})</span></span>
+            <strong>${p.pwr} PWR · $${p.budget} left</strong>
+          </div>
+        `).join('');
+        $('squadBreakdowns').innerHTML = ranked.map(p => `
+          <div class="card">
+            <div style="font-weight:600; font-size:13px; margin-bottom:8px">${esc(p.name)}</div>
+            <div class="sub" style="line-height:1.7">${p.squad.length ? p.squad.map(c => `${esc(c.name)} (${c.power}, $${c.price})`).join(' · ') : 'None'}</div>
+          </div>
+        `).join('');
+      }
+    }
+
+    function renderModal() {
+      const tile = room.board.find(t => t.num === room.activeTileNum);
+      if (!tile || !tile.char) { $('modal').classList.add('hidden'); return; }
+      $('modal').classList.remove('hidden');
+      const ch = tile.char;
+      const picker = room.players[room.turnIdx];
+      const me = room.players[mySeat];
+
+      $('mTile').textContent = `#${String(tile.num).padStart(2, '0')}`;
+      $('mName').textContent = ch.name;
+      $('mPicker').textContent = `Picked by ${picker.name}`;
+      $('mPower').textContent = room.showPowerInAuction ? ch.power : '—';
+      $('mBid').textContent = `$${room.currentBid}`;
+      if (ch.image) { $('mImg').src = ch.image; $('mImg').classList.remove('hidden'); }
+      else { $('mImg').classList.add('hidden'); }
+
+      const acts = $('mActions');
+      if (room.phase === 'picker_decision') {
+        $('mPhase').textContent = 'Picker choice';
+        const isMe = room.turnIdx === mySeat;
+        $('mStatus').textContent = isMe ? `Budget $${me.budget} · ${me.skipsLeft} skip(s) left` : `Waiting for ${picker.name}…`;
+        acts.innerHTML = isMe ? `
+          <button class="btn btn-primary" data-a="pb" data-v="1" ${me.budget < 1 ? 'disabled' : ''}>Bid $1</button>
+          <button class="btn" data-a="pb" data-v="2" ${me.budget < 2 ? 'disabled' : ''}>Open $2</button>
+          <button class="btn" data-a="pb" data-v="5" ${me.budget < 5 ? 'disabled' : ''}>Open $5</button>
+          <button class="btn" data-a="ps">Skip</button>
+        ` : '';
+      } else if (room.phase === 'takeover') {
+        $('mPhase').textContent = 'Skipped · Open';
+        const isMe = room.biddingTurnIdx === mySeat;
+        const actor = room.players[room.biddingTurnIdx];
+        $('mStatus').textContent = isMe ? `Take it? ($${me.budget} left)` : `Waiting for ${actor?.name || ''}…`;
+        acts.innerHTML = isMe ? `
+          <button class="btn btn-primary" data-a="tb" data-v="1" ${me.budget < 1 ? 'disabled' : ''}>Take $1</button>
+          <button class="btn" data-a="tb" data-v="2" ${me.budget < 2 ? 'disabled' : ''}>Bid $2</button>
+          <button class="btn" data-a="tb" data-v="5" ${me.budget < 5 ? 'disabled' : ''}>Bid $5</button>
+          <button class="btn" data-a="tp">Pass</button>
+        ` : '';
+      } else if (room.phase === 'bidding') {
+        $('mPhase').textContent = 'Bidding';
+        const isMe = room.biddingTurnIdx === mySeat;
+        const leader = room.players[room.highBidderIdx];
+        const actor = room.players[room.biddingTurnIdx];
+        $('mStatus').textContent = `Leader: ${leader?.name || ''} ($${room.currentBid})${isMe ? '' : ` · Waiting for ${actor?.name || ''}…`}`;
+        acts.innerHTML = isMe ? `
+          <button class="btn btn-primary" data-a="rb" data-v="1" ${me.budget < room.currentBid + 1 ? 'disabled' : ''}>+$1 ($${room.currentBid + 1})</button>
+          <button class="btn" data-a="rb" data-v="2" ${me.budget < room.currentBid + 2 ? 'disabled' : ''}>+$2 ($${room.currentBid + 2})</button>
+          <button class="btn" data-a="rb" data-v="5" ${me.budget < room.currentBid + 5 ? 'disabled' : ''}>+$5 ($${room.currentBid + 5})</button>
+          <button class="btn" data-a="bp">Pass</button>
+        ` : '';
+      }
+
+      acts.querySelectorAll('button[data-a]').forEach(b => {
+        b.onclick = () => {
+          const a = b.dataset.a, v = Number(b.dataset.v || 1);
+          if (a === 'pb') socket.emit('picker_bid', { amount: v });
+          if (a === 'ps') socket.emit('picker_skip');
+          if (a === 'tb') socket.emit('takeover_bid', { amount: v });
+          if (a === 'tp') socket.emit('takeover_pass');
+          if (a === 'rb') socket.emit('raise_bid', { amount: v });
+          if (a === 'bp') socket.emit('pass_bid');
+        };
+      });
+    }
+
+    // Pre-fill ?room= from invite link
+    const pr = new URLSearchParams(location.search).get('room');
+    if (pr) $('joinCode').value = pr.toUpperCase();
+  </script>
+</body>
+</html>
